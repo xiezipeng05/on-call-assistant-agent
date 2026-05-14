@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phase 1: 关键词搜索引擎</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; max-width: 800px; margin: 0 auto; padding: 40px 20px; background: #f5f5f5; color: #333; }
+        h1 { font-size: 24px; margin-bottom: 8px; }
+        .subtitle { color: #666; font-size: 14px; margin-bottom: 24px; }
+        .search-bar { display: flex; gap: 8px; margin-bottom: 24px; }
+        .search-bar input { flex: 1; padding: 12px 16px; border: 2px solid #ddd; border-radius: 8px; font-size: 16px; outline: none; transition: border-color .2s; }
+        .search-bar input:focus { border-color: #4a90d9; }
+        .search-bar button { padding: 12px 24px; background: #4a90d9; color: #fff; border: none; border-radius: 8px; font-size: 16px; cursor: pointer; transition: background .2s; }
+        .search-bar button:hover { background: #357abd; }
+        .stats { color: #666; font-size: 13px; margin-bottom: 12px; }
+        .result-item { background: #fff; border-radius: 8px; padding: 16px 20px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+        .result-title { font-size: 18px; font-weight: 600; color: #1a0dab; margin-bottom: 4px; }
+        .result-snippet { font-size: 14px; color: #555; line-height: 1.6; }
+        .result-snippet mark { background: #fff3b0; padding: 1px 2px; border-radius: 2px; }
+        .result-score { font-size: 12px; color: #999; margin-top: 6px; }
+        .empty-state { text-align: center; padding: 60px 0; color: #999; }
+        .upload-section { margin-top: 40px; border-top: 1px solid #ddd; padding-top: 24px; }
+        .upload-section h2 { font-size: 18px; margin-bottom: 12px; }
+        .upload-section label { display: block; font-size: 13px; color: #666; margin-bottom: 4px; margin-top: 12px; }
+        .upload-section input, .upload-section textarea { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; font-family: monospace; margin-bottom: 8px; }
+        .upload-section textarea { height: 150px; resize: vertical; }
+        .upload-section button { padding: 10px 20px; background: #27ae60; color: #fff; border: none; border-radius: 6px; font-size: 14px; cursor: pointer; }
+        .upload-section button:hover { background: #219a52; }
+        .upload-result { margin-top: 8px; font-size: 14px; }
+        .upload-result.success { color: #27ae60; }
+        .upload-result.error { color: #e74c3c; }
+    </style>
+</head>
+<body>
+    <h1>Phase 1: 关键词搜索引擎</h1>
+    <p class="subtitle">基于 jieba 分词 + TF-IDF 的中文关键词搜索</p>
+
+    <div class="search-bar">
+        <input
+            id="search-input"
+            type="text"
+            placeholder="输入关键词搜索，如 OOM、故障、CDN..."
+            autofocus
+        >
+        <button id="search-btn">搜索</button>
+    </div>
+
+    <div id="stats" class="stats" style="display:none"></div>
+    <div id="results"></div>
+    <div id="empty" class="empty-state">输入关键词后点击搜索或按回车</div>
+
+    <div class="upload-section">
+        <h2>文档上传</h2>
+        <label for="doc-id">文档 ID（如 sop-011）</label>
+        <input id="doc-id" type="text" placeholder="sop-011">
+        <label for="doc-html">HTML 内容</label>
+        <textarea id="doc-html" placeholder="粘贴 HTML 内容..."></textarea>
+        <button id="upload-btn">上传文档</button>
+        <div id="upload-result" class="upload-result"></div>
+    </div>
+
+    <script>
+        const input = document.getElementById('search-input');
+        const searchBtn = document.getElementById('search-btn');
+        const statsEl = document.getElementById('stats');
+        const resultsEl = document.getElementById('results');
+        const emptyEl = document.getElementById('empty');
+
+        // 高亮关键词
+        function highlight(text, tokens) {
+            if (!tokens.length) return text;
+            const escaped = tokens.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+            const re = new RegExp(`(${escaped.join('|')})`, 'gi');
+            return text.replace(re, '<mark>$1</mark>');
+        }
+
+        async function doSearch() {
+            const q = input.value.trim();
+            if (!q) return;
+
+            emptyEl.style.display = 'none';
+            const start = performance.now();
+
+            try {
+                const resp = await fetch(`/v1/search?q=${encodeURIComponent(q)}`);
+                const data = await resp.json();
+                const elapsed = (performance.now() - start).toFixed(1);
+
+                if (!data.results.length) {
+                    statsEl.style.display = 'block';
+                    statsEl.textContent = `未找到匹配的文档，用时 ${elapsed}ms`;
+                    resultsEl.innerHTML = '';
+                    return;
+                }
+
+                statsEl.style.display = 'block';
+                statsEl.textContent = `共找到 ${data.results.length} 条结果，用时 ${elapsed}ms`;
+
+                const tokens = []; // 简单 split 用于高亮
+                resultsEl.innerHTML = data.results.map(r => `
+                    <div class="result-item">
+                        <div class="result-title">${r.title}</div>
+                        <div class="result-snippet">${highlight(r.snippet, [q])}</div>
+                        <div class="result-score">相关性: ${(r.score * 100).toFixed(1)}%</div>
+                    </div>
+                `).join('');
+            } catch (err) {
+                statsEl.style.display = 'block';
+                statsEl.textContent = '搜索失败: ' + err.message;
+            }
+        }
+
+        searchBtn.addEventListener('click', doSearch);
+        input.addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
+
+        // 文档上传
+        document.getElementById('upload-btn').addEventListener('click', async () => {
+            const id = document.getElementById('doc-id').value.trim();
+            const html = document.getElementById('doc-html').value.trim();
+            const resultEl = document.getElementById('upload-result');
+
+            if (!id || !html) {
+                resultEl.className = 'upload-result error';
+                resultEl.textContent = '请填写文档 ID 和 HTML 内容';
+                return;
+            }
+
+            try {
+                const resp = await fetch('/v1/documents', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id, html }),
+                });
+                const data = await resp.json();
+                if (resp.ok) {
+                    resultEl.className = 'upload-result success';
+                    resultEl.textContent = `上传成功: ${data.title}`;
+                } else {
+                    resultEl.className = 'upload-result error';
+                    resultEl.textContent = `上传失败: ${data.detail || resp.statusText}`;
+                }
+            } catch (err) {
+                resultEl.className = 'upload-result error';
+                resultEl.textContent = '上传失败: ' + err.message;
+            }
+        });
+    </script>
+</body>
+</html>

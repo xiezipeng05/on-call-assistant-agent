@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phase 2: 语义搜索</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; max-width: 800px; margin: 0 auto; padding: 40px 20px; background: #f5f5f5; color: #333; }
+        h1 { font-size: 24px; margin-bottom: 8px; }
+        .subtitle { color: #666; font-size: 14px; margin-bottom: 8px; }
+        .hint { color: #999; font-size: 13px; margin-bottom: 24px; font-style: italic; }
+        .search-bar { display: flex; gap: 8px; margin-bottom: 24px; }
+        .search-bar input { flex: 1; padding: 12px 16px; border: 2px solid #ddd; border-radius: 8px; font-size: 16px; outline: none; transition: border-color .2s; }
+        .search-bar input:focus { border-color: #7c5ce7; }
+        .search-bar button { padding: 12px 24px; background: #7c5ce7; color: #fff; border: none; border-radius: 8px; font-size: 16px; cursor: pointer; transition: background .2s; }
+        .search-bar button:hover { background: #6749d1; }
+        .stats { color: #666; font-size: 13px; margin-bottom: 12px; }
+        .result-item { background: #fff; border-radius: 8px; padding: 16px 20px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+        .result-title { font-size: 18px; font-weight: 600; color: #1a0dab; margin-bottom: 4px; }
+        .result-snippet { font-size: 14px; color: #555; line-height: 1.6; }
+        .result-score { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: #999; }
+        .score-bar { flex: 1; max-width: 150px; height: 6px; background: #eee; border-radius: 3px; overflow: hidden; }
+        .score-bar-fill { height: 100%; border-radius: 3px; background: linear-gradient(90deg, #7c5ce7, #a78bfa); transition: width .3s; }
+        .empty-state { text-align: center; padding: 60px 0; color: #999; }
+        .example-queries { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 40px; }
+        .example-queries span { font-size: 14px; color: #666; }
+        .example-queries button { padding: 6px 14px; background: #fff; border: 1px solid #ddd; border-radius: 20px; font-size: 13px; cursor: pointer; transition: all .2s; }
+        .example-queries button:hover { border-color: #7c5ce7; color: #7c5ce7; }
+    </style>
+</head>
+<body>
+    <h1>Phase 2: 语义搜索</h1>
+    <p class="subtitle">基于 BAAI/bge-small-zh 嵌入模型 + FAISS 向量检索</p>
+    <p class="hint">无需精确关键词——用你自己的话描述问题，AI 能理解你的意思</p>
+
+    <div class="search-bar">
+        <input
+            id="search-input"
+            type="text"
+            placeholder="例如：服务器挂了、黑客攻击、机器学习模型出问题..."
+            autofocus
+        >
+        <button id="search-btn">搜索</button>
+    </div>
+
+    <div id="stats" class="stats" style="display:none"></div>
+    <div id="results"></div>
+    <div id="empty" class="empty-state">用自然语言描述你的问题，我们帮你找到最相关的 SOP</div>
+
+    <div class="example-queries">
+        <span>试试：</span>
+        <button onclick="search('服务器挂了')">服务器挂了</button>
+        <button onclick="search('黑客攻击')">黑客攻击</button>
+        <button onclick="search('机器学习模型出问题')">机器学习模型出问题</button>
+    </div>
+
+    <script>
+        const input = document.getElementById('search-input');
+        const searchBtn = document.getElementById('search-btn');
+        const statsEl = document.getElementById('stats');
+        const resultsEl = document.getElementById('results');
+        const emptyEl = document.getElementById('empty');
+
+        async function doSearch(q) {
+            if (!q) return;
+
+            emptyEl.style.display = 'none';
+            const start = performance.now();
+
+            try {
+                const resp = await fetch(`/v2/search?q=${encodeURIComponent(q)}`);
+                const data = await resp.json();
+                const elapsed = (performance.now() - start).toFixed(1);
+
+                if (!data.results.length) {
+                    statsEl.style.display = 'block';
+                    statsEl.textContent = `未找到匹配的文档，用时 ${elapsed}ms`;
+                    resultsEl.innerHTML = '';
+                    return;
+                }
+
+                statsEl.style.display = 'block';
+                statsEl.textContent = `共找到 ${data.results.length} 条结果，用时 ${elapsed}ms`;
+
+                resultsEl.innerHTML = data.results.map(r => `
+                    <div class="result-item">
+                        <div class="result-title">${r.title}</div>
+                        <div class="result-snippet">${r.snippet}</div>
+                        <div class="result-score">
+                            相关性:
+                            <div class="score-bar"><div class="score-bar-fill" style="width:${(r.score * 100).toFixed(0)}%"></div></div>
+                            ${(r.score * 100).toFixed(1)}%
+                        </div>
+                    </div>
+                `).join('');
+            } catch (err) {
+                statsEl.style.display = 'block';
+                statsEl.textContent = '搜索失败: ' + err.message;
+            }
+        }
+
+        function search(q) {
+            input.value = q;
+            doSearch(q);
+        }
+
+        searchBtn.addEventListener('click', () => doSearch(input.value.trim()));
+        input.addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(input.value.trim()); });
+    </script>
+</body>
+</html>
