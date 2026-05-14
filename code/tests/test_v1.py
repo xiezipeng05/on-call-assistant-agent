@@ -13,6 +13,8 @@ Phase 1 关键词搜索引擎测试。
 
 import pytest
 
+from .conftest import register_test_upload
+
 
 @pytest.mark.asyncio
 async def test_search_oom_returns_sop001(client):
@@ -56,7 +58,7 @@ async def test_search_cdn_returns_correct_docs(client):
 
 @pytest.mark.asyncio
 async def test_search_ampersand_returns_docs(client):
-    """搜索 & 字符应返回正文中包含 & 的文档。"""
+    """搜索 & 字符（正确编码 %26）应返回正文中包含 & 的文档。"""
     resp = await client.get("/v1/search", params={"q": "&"})
     assert resp.status_code == 200
     data = resp.json()
@@ -64,15 +66,27 @@ async def test_search_ampersand_returns_docs(client):
 
 
 @pytest.mark.asyncio
+async def test_search_raw_ampersand_url(client):
+    """?q=& 时浏览器将 & 解析为参数分隔符，q 变空，但后端应识别并搜索 &。"""
+    resp = await client.get("/v1/search?q=&")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["query"] == "&"
+    assert len(data["results"]) >= 1
+
+
+@pytest.mark.asyncio
 async def test_upload_document_valid(client, sample_html):
     """上传有效 HTML 应返回 201 和文档标题。"""
+    doc_id = "test-upload-001"
+    register_test_upload(doc_id)
     resp = await client.post(
         "/v1/documents",
-        json={"id": "test-upload-001", "html": sample_html},
+        json={"id": doc_id, "html": sample_html},
     )
     assert resp.status_code == 201
     data = resp.json()
-    assert data["id"] == "test-upload-001"
+    assert data["id"] == doc_id
     assert data["title"] == "测试 SOP 文档"
 
 
@@ -133,6 +147,7 @@ async def test_upload_document_script_excluded(client):
     html = """<!DOCTYPE html>
 <html><head><title>Script Test</title></head>
 <body><p>visible text</p><script>hidden_secret_word</script></body></html>"""
+    register_test_upload("script-test")
     resp = await client.post(
         "/v1/documents",
         json={"id": "script-test", "html": html},
@@ -150,6 +165,7 @@ async def test_upload_document_script_excluded(client):
 async def test_upload_then_search_finds_doc(client, sample_html):
     """上传文档后可立即被搜索到。"""
     doc_id = "instant-search-test"
+    register_test_upload(doc_id)
     resp = await client.post(
         "/v1/documents",
         json={"id": doc_id, "html": sample_html},

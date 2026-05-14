@@ -22,11 +22,15 @@ class HtmlParser:
         return ParsedDocument(title=title, text=text)
 
     def _extract_title(self, soup: BeautifulSoup) -> str:
-        if soup.title and soup.title.string:
-            return soup.title.string.strip()
-        if soup.h1 and soup.h1.string:
-            return soup.h1.string.strip()
-        return "Untitled"
+        if soup.title:
+            title_text = soup.title.get_text(strip=True)
+            if title_text:
+                return title_text
+        if soup.h1:
+            h1_text = soup.h1.get_text(strip=True)
+            if h1_text:
+                return h1_text
+        return ""
 
     def _extract_text(self, soup: BeautifulSoup) -> str:
         for tag in soup.find_all(["script", "style", "noscript"]):

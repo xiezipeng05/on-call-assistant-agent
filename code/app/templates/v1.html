@@ -6,7 +6,8 @@
     <title>Phase 1: 关键词搜索引擎</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; max-width: 800px; margin: 0 auto; padding: 40px 20px; background: #f5f5f5; color: #333; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; background: #f5f5f5; color: #333; }
+        .main-content { max-width: 800px; margin: 0 auto; padding: 32px 20px; }
         h1 { font-size: 24px; margin-bottom: 8px; }
         .subtitle { color: #666; font-size: 14px; margin-bottom: 24px; }
         .search-bar { display: flex; gap: 8px; margin-bottom: 24px; }
@@ -16,7 +17,9 @@
         .search-bar button:hover { background: #357abd; }
         .stats { color: #666; font-size: 13px; margin-bottom: 12px; }
         .result-item { background: #fff; border-radius: 8px; padding: 16px 20px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-        .result-title { font-size: 18px; font-weight: 600; color: #1a0dab; margin-bottom: 4px; }
+        .result-title { font-size: 18px; font-weight: 600; color: #1a0dab; margin-bottom: 4px; text-decoration: none; display: block; }
+        .result-title:hover { text-decoration: underline; }
+        .result-id { font-size: 11px; color: #bbb; margin-bottom: 4px; }
         .result-snippet { font-size: 14px; color: #555; line-height: 1.6; }
         .result-snippet mark { background: #fff3b0; padding: 1px 2px; border-radius: 2px; }
         .result-score { font-size: 12px; color: #999; margin-top: 6px; }
@@ -34,6 +37,8 @@
     </style>
 </head>
 <body>
+    {% include '_nav.html' %}
+    <div class="main-content">
     <h1>Phase 1: 关键词搜索引擎</h1>
     <p class="subtitle">基于 jieba 分词 + TF-IDF 的中文关键词搜索</p>
 
@@ -101,7 +106,8 @@
                 const tokens = []; // 简单 split 用于高亮
                 resultsEl.innerHTML = data.results.map(r => `
                     <div class="result-item">
-                        <div class="result-title">${r.title}</div>
+                        <a href="/sop/${r.id}" class="result-title">${r.title}</a>
+                        <div class="result-id">${r.id}.html</div>
                         <div class="result-snippet">${highlight(r.snippet, [q])}</div>
                         <div class="result-score">相关性: ${(r.score * 100).toFixed(1)}%</div>
                     </div>
@@ -147,5 +153,6 @@
             }
         });
     </script>
+    </div>
 </body>
 </html>

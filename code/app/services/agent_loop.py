@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 from dataclasses import dataclass
@@ -9,6 +10,25 @@ from .tool_executor import ALL_TOOLS, ToolExecutor, ToolResult
 logger = logging.getLogger(__name__)
 
 MAX_ITERATIONS = 5
+
+# API 允许的消息字段（role 级别）
+_ALLOWED_MESSAGE_FIELDS: dict[str, set[str]] = {
+    "system": {"role", "content"},
+    "user": {"role", "content"},
+    "assistant": {"role", "content", "tool_calls", "reasoning_content"},
+    "tool": {"role", "tool_call_id", "content"},
+}
+
+
+def _sanitize_history(history: list[dict]) -> list[dict]:
+    """移除历史消息中不属于 API 的字段，避免 DeepSeek 反序列化报错。"""
+    clean = []
+    for msg in history:
+        role = msg.get("role", "")
+        allowed = _ALLOWED_MESSAGE_FIELDS.get(role, {"role", "content"})
+        # 仅保留 role 和该角色允许的字段
+        clean.append({k: v for k, v in msg.items() if k in allowed})
+    return clean
 
 
 class AgentEventType(str, Enum):
@@ -44,6 +64,7 @@ class AgentLoop:
         self,
         user_message: str,
         history: list[dict] | None = None,
+        cancel_event: asyncio.Event | None = None,
     ):
         """主循环 —— 异步生成器，yield AgentEvent 表示每一步进展。"""
         yield AgentEvent(
@@ -54,10 +75,17 @@ class AgentLoop:
         # 构建 messages：system prompt + 历史 + 当前用户消息
         messages = [{"role": "system", "content": self._llm.system_prompt}]
         if history:
-            messages.extend(history)
+            messages.extend(_sanitize_history(history))
         messages.append({"role": "user", "content": user_message})
 
         for iteration in range(self._max_iterations):
+            if cancel_event and cancel_event.is_set():
+                yield AgentEvent(
+                    type=AgentEventType.ERROR,
+                    content="请求已被用户取消。",
+                )
+                break
+
             yield AgentEvent(
                 type=AgentEventType.STATUS,
                 content=f"正在思考... (第 {iteration + 1} 轮)",

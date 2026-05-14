@@ -3,7 +3,7 @@ import logging
 from fastapi import FastAPI
 
 from .config import settings
-from .routers import v1, v2, v3
+from .routers import home, sop, v1, v2, v3
 from .services.agent_loop import AgentLoop
 from .services.document_store import DocumentStore
 from .services.embedding import EmbeddingService
@@ -72,6 +72,8 @@ def create_app() -> FastAPI:
     _setup_services(app)
     _load_documents(app)
 
+    app.include_router(home.router)
+    app.include_router(sop.router)
     app.include_router(v1.router)
     app.include_router(v2.router)
     app.include_router(v3.router)

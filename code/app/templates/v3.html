@@ -8,26 +8,46 @@
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; background: #f0f2f5; color: #333; }
-        .app { max-width: 780px; margin: 0 auto; height: 100vh; display: flex; flex-direction: column; }
-        .header { padding: 16px 20px; background: #fff; border-bottom: 1px solid #e0e0e0; }
-        .header h1 { font-size: 20px; margin-bottom: 2px; }
-        .header .subtitle { font-size: 13px; color: #888; }
-        .chat-area { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+
+        .app-wrapper { display: flex; height: calc(100vh - 52px); }
+
+        /* 侧边栏 */
+        .sidebar { width: 260px; flex-shrink: 0; background: #fff; border-right: 1px solid #e8e8e8; display: flex; flex-direction: column; }
+        .sidebar-header { padding: 16px; border-bottom: 1px solid #eee; }
+        .sidebar-header button { width: 100%; padding: 10px; background: #4a90d9; color: #fff; border: none; border-radius: 8px; font-size: 14px; cursor: pointer; font-weight: 500; transition: background .2s; }
+        .sidebar-header button:hover { background: #357abd; }
+        .sidebar-list { flex: 1; overflow-y: auto; padding: 8px; }
+        .sidebar-item { padding: 12px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; color: #555; transition: all .15s; margin-bottom: 2px; display: flex; align-items: center; justify-content: space-between; }
+        .sidebar-item:hover { background: #f0f5ff; }
+        .sidebar-item.active { background: #e8f0fe; color: #4a90d9; font-weight: 500; }
+        .sidebar-item .item-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sidebar-item .item-del { opacity: 0; font-size: 16px; color: #bbb; padding: 0 4px; transition: opacity .15s; flex-shrink: 0; }
+        .sidebar-item:hover .item-del { opacity: 1; }
+        .sidebar-item .item-del:hover { color: #e74c3c; }
+        .sidebar-empty { text-align: center; color: #bbb; font-size: 13px; padding: 40px 16px; }
+
+        /* 主区域 */
+        .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+        .main-header { padding: 16px 24px; background: #fff; border-bottom: 1px solid #eee; flex-shrink: 0; }
+        .main-header h1 { font-size: 18px; margin-bottom: 2px; }
+        .main-header .subtitle { font-size: 12px; color: #888; }
+
+        /* 聊天区域 */
+        .chat-area { flex: 1; overflow-y: auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 12px; }
 
         /* 消息气泡 */
         .msg { max-width: 85%; padding: 12px 16px; border-radius: 12px; line-height: 1.7; font-size: 14px; word-break: break-word; }
-        .msg.user { align-self: flex-end; background: #1677ff; color: #fff; border-bottom-right-radius: 4px; }
+        .msg.user { align-self: flex-end; background: #4a90d9; color: #fff; border-bottom-right-radius: 4px; }
 
-        /* 一轮对话的容器，将 tool_calls + assistant 回答归组 */
         .turn-group { display: flex; flex-direction: column; gap: 6px; align-self: flex-start; max-width: 90%; }
-        .msg.assistant { background: #fff; border-bottom-left-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+        .msg.assistant { background: #f5f7fa; border-bottom-left-radius: 4px; }
         .msg.assistant h1,.msg.assistant h2,.msg.assistant h3 { font-size: 15px; margin: 10px 0 4px; }
-        .msg.assistant h2 { border-bottom: 1px solid #eee; padding-bottom: 4px; }
+        .msg.assistant h2 { border-bottom: 1px solid #e8e8e8; padding-bottom: 4px; }
         .msg.assistant p { margin: 4px 0; }
         .msg.assistant ol,.msg.assistant ul { padding-left: 18px; margin: 4px 0; }
         .msg.assistant li { margin: 2px 0; }
-        .msg.assistant code { background: #f5f5f5; padding: 2px 6px; border-radius: 3px; font-size: 13px; }
-        .msg.assistant pre { background: #f5f5f5; padding: 12px; border-radius: 6px; overflow-x: auto; font-size: 13px; margin: 8px 0; }
+        .msg.assistant code { background: #eee; padding: 2px 6px; border-radius: 3px; font-size: 13px; }
+        .msg.assistant pre { background: #eee; padding: 12px; border-radius: 6px; overflow-x: auto; font-size: 13px; margin: 8px 0; }
         .msg.assistant pre code { padding: 0; background: none; }
         .msg.assistant table { border-collapse: collapse; margin: 8px 0; font-size: 13px; }
         .msg.assistant th,.msg.assistant td { border: 1px solid #ddd; padding: 6px 10px; text-align: left; }
@@ -36,87 +56,241 @@
 
         /* 工具调用卡片 */
         .tool-card { background: #fafafa; border: 1px solid #e8e8e8; border-radius: 10px; overflow: hidden; font-size: 13px; }
-        .tool-card-header { padding: 8px 14px; background: #f0f5ff; border-bottom: 1px solid #d6e4ff; display: flex; align-items: center; gap: 8px; color: #1677ff; font-weight: 500; }
+        .tool-card-header { padding: 8px 14px; background: #e8f0fe; border-bottom: 1px solid #d6e4ff; display: flex; align-items: center; gap: 8px; color: #4a90d9; font-weight: 500; }
         .tool-card-body { padding: 10px 14px; color: #555; max-height: 120px; overflow-y: auto; white-space: pre-wrap; font-size: 12px; line-height: 1.6; }
         .tool-card-body.error { color: #e74c3c; }
 
         /* 状态指示 */
         .status-msg { font-size: 12px; color: #888; padding: 2px 0; display: flex; align-items: center; gap: 6px; }
-        .status-msg .dot { width: 6px; height: 6px; background: #1677ff; border-radius: 50%; animation: pulse 1.2s infinite; }
+        .status-msg .dot { width: 6px; height: 6px; background: #4a90d9; border-radius: 50%; animation: pulse 1.2s infinite; }
         @keyframes pulse { 0%,100%{opacity:.3} 50%{opacity:1} }
 
         /* 输入区 */
-        .input-area { padding: 16px 20px; background: #fff; border-top: 1px solid #e0e0e0; display: flex; gap: 10px; align-items: flex-end; }
-        .input-area textarea { flex: 1; padding: 10px 14px; border: 1px solid #ddd; border-radius: 10px; font-size: 14px; resize: none; outline: none; font-family: inherit; min-height: 44px; max-height: 120px; transition: border-color .2s; }
-        .input-area textarea:focus { border-color: #1677ff; }
-        .input-area button { padding: 10px 24px; background: #1677ff; color: #fff; border: none; border-radius: 10px; font-size: 14px; cursor: pointer; font-weight: 500; transition: background .2s; white-space: nowrap; }
-        .input-area button:hover { background: #0958d9; }
+        .input-area { padding: 12px 24px 16px; border-top: 1px solid #eee; background: #fff; display: flex; gap: 10px; align-items: flex-end; flex-shrink: 0; }
+        .input-area textarea { flex: 1; padding: 10px 14px; border: 2px solid #ddd; border-radius: 8px; font-size: 14px; resize: none; outline: none; font-family: inherit; min-height: 44px; max-height: 160px; transition: border-color .2s; }
+        .input-area textarea:focus { border-color: #4a90d9; }
+        .input-area button { padding: 10px 24px; background: #4a90d9; color: #fff; border: none; border-radius: 8px; font-size: 14px; cursor: pointer; font-weight: 500; transition: background .2s; white-space: nowrap; align-self: flex-end; }
+        .input-area button:hover { background: #357abd; }
+        .input-area button.stop-btn { background: #e74c3c; }
+        .input-area button.stop-btn:hover { background: #c0392b; }
         .input-area button:disabled { background: #bbb; cursor: not-allowed; }
 
         /* 示例问题 */
-        .examples { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 20px 8px; background: #fff; }
+        .examples { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 24px 8px; background: #fff; }
         .examples button { padding: 4px 12px; background: #f5f5f5; border: 1px solid #e0e0e0; border-radius: 16px; font-size: 12px; cursor: pointer; transition: all .2s; }
-        .examples button:hover { border-color: #1677ff; color: #1677ff; }
-        .empty-state { flex: 1; display: flex; align-items: center; justify-content: center; color: #bbb; font-size: 15px; }
+        .examples button:hover { border-color: #4a90d9; color: #4a90d9; }
+        .examples button:disabled { opacity: .5; pointer-events: none; }
+        .empty-state { flex: 1; display: flex; align-items: center; justify-content: center; color: #bbb; font-size: 15px; padding: 60px 0; }
 
-        /* 错误 */
         .error-msg { color: #e74c3c; font-size: 13px; padding: 4px 0; }
+        .cancelled-msg { color: #888; font-size: 13px; padding: 4px 0; font-style: italic; }
+
+        @media (max-width: 700px) {
+            .sidebar { display: none; }
+        }
     </style>
 </head>
 <body>
-<div class="app">
-    <div class="header">
-        <h1>Phase 3: On-Call Agent</h1>
-        <div class="subtitle">智能值班助手 — 基于 DeepSeek V4 Flash</div>
-    </div>
+    {% include '_nav.html' %}
+    <div class="app-wrapper">
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <button onclick="newChat()">＋ 新对话</button>
+            </div>
+            <div class="sidebar-list" id="sidebar-list">
+                <div class="sidebar-empty">暂无历史对话</div>
+            </div>
+        </aside>
 
-    <div class="chat-area" id="chat-area">
-        <div class="empty-state" id="empty-state">输入你的问题，Agent 会自动查找相关 SOP 并给出建议</div>
-    </div>
+        <div class="main">
+            <div class="main-header">
+                <h1>Phase 3: On-Call Agent</h1>
+                <div class="subtitle">智能值班助手 — DeepSeek V4 Flash，自动查找 SOP 并给出建议</div>
+            </div>
 
-    <div class="examples" id="examples">
-        <button onclick="ask('数据库主从延迟超过30秒怎么处理？')">数据库主从延迟</button>
-        <button onclick="ask('服务 OOM 了怎么办？')">服务 OOM</button>
-        <button onclick="ask('P0 故障的响应流程是什么？')">P0 故障流程</button>
-        <button onclick="ask('怀疑有人入侵了系统')">安全入侵</button>
-        <button onclick="ask('推荐结果质量下降了')">推荐质量下降</button>
-    </div>
+            <div class="chat-area" id="chat-area">
+                <div class="empty-state" id="empty-state">输入你的问题，Agent 会自动查找相关 SOP 并给出建议</div>
+            </div>
 
-    <div class="input-area">
-        <textarea id="user-input" rows="1" placeholder="描述你遇到的 On-Call 问题..." onkeydown="handleKey(event)"></textarea>
-        <button id="send-btn" onclick="send()">发送</button>
+            <div class="examples" id="examples">
+                <button onclick="ask('数据库主从延迟超过30秒怎么处理？')">数据库主从延迟</button>
+                <button onclick="ask('服务 OOM 了怎么办？')">服务 OOM</button>
+                <button onclick="ask('P0 故障的响应流程是什么？')">P0 故障流程</button>
+                <button onclick="ask('怀疑有人入侵了系统')">安全入侵</button>
+                <button onclick="ask('推荐结果质量下降了')">推荐质量下降</button>
+            </div>
+
+            <div class="input-area">
+                <textarea id="user-input" rows="1" placeholder="描述你遇到的 On-Call 问题..." onkeydown="handleKey(event)"></textarea>
+                <button id="send-btn" onclick="sendOrStop()">发送</button>
+            </div>
+        </div>
     </div>
-</div>
 
 <script>
+    const STORAGE_KEY = 'oncall_sessions';
+    const MAX_SESSIONS = 50;
     let isStreaming = false;
     let sessionId = null;
+    let requestId = null;
     let history = [];
+    let abortController = null;
 
     const chatArea = document.getElementById('chat-area');
     const emptyState = document.getElementById('empty-state');
     const userInput = document.getElementById('user-input');
     const sendBtn = document.getElementById('send-btn');
+    const sidebarList = document.getElementById('sidebar-list');
+    const examplesEl = document.getElementById('examples');
 
-    // 配置 marked，不转义 HTML 标签
     if (typeof marked !== 'undefined') {
         marked.setOptions({ breaks: true, gfm: true });
     }
 
-    function handleKey(e) {
-        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+    // ===== localStorage helpers =====
+
+    function loadSessions() {
+        try {
+            return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+        } catch { return []; }
     }
 
-    function ask(text) {
-        userInput.value = text;
-        send();
+    function saveSessions(sessions) {
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
+        } catch { /* localStorage full */ }
+    }
+
+    function loadSessionMessages(id) {
+        try {
+            return JSON.parse(localStorage.getItem('oncall_' + id) || '[]');
+        } catch { return []; }
+    }
+
+    function saveSessionMessages(id, msgs) {
+        try {
+            localStorage.setItem('oncall_' + id, JSON.stringify(msgs));
+        } catch { /* localStorage full */ }
+    }
+
+    function deleteSession(id) {
+        localStorage.removeItem('oncall_' + id);
+        const sessions = loadSessions().filter(s => s.id !== id);
+        saveSessions(sessions);
+    }
+
+    function upsertSession(id, title) {
+        const sessions = loadSessions().filter(s => s.id !== id);
+        sessions.unshift({ id, title, updatedAt: Date.now() });
+        if (sessions.length > MAX_SESSIONS) sessions.length = MAX_SESSIONS;
+        saveSessions(sessions);
+    }
+
+    function generateId() {
+        return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    }
+
+    // ===== Sidebar =====
+
+    function renderSidebar() {
+        const sessions = loadSessions();
+        if (!sessions.length) {
+            sidebarList.innerHTML = '<div class="sidebar-empty">暂无历史对话</div>';
+            return;
+        }
+        sidebarList.innerHTML = sessions.map(s => {
+            const active = sessionId === s.id ? ' active' : '';
+            return `<div class="sidebar-item${active}" data-id="${s.id}" onclick="loadChat('${s.id}')">
+                <span class="item-title">${escapeHtml(s.title)}</span>
+                <span class="item-del" onclick="deleteChat(event, '${s.id}')">&times;</span>
+            </div>`;
+        }).join('');
+    }
+
+    function highlightSidebar(id) {
+        sidebarList.querySelectorAll('.sidebar-item').forEach(el => {
+            el.classList.toggle('active', el.dataset.id === id);
+        });
+    }
+
+    // ===== Chat management =====
+
+    function newChat() {
+        if (isStreaming) return;
+        sessionId = generateId();
+        history = [];
+        clearChatArea();
+        renderSidebar();
+    }
+
+    function loadChat(id) {
+        if (isStreaming) return;
+        sessionId = id;
+        history = loadSessionMessages(id);
+        clearChatArea();
+        // 回放历史消息到界面
+        for (let i = 0; i < history.length; i++) {
+            const msg = history[i];
+            if (msg.role === 'user') {
+                addUserMessage(msg.content);
+            } else if (msg.role === 'assistant') {
+                renderHistoryAssistant(msg);
+            }
+        }
+        highlightSidebar(id);
+        renderSidebar();
+    }
+
+    function deleteChat(e, id) {
+        e.stopPropagation();
+        deleteSession(id);
+        if (sessionId === id) {
+            // 切到最近的会话或新建
+            const sessions = loadSessions();
+            if (sessions.length > 0) {
+                loadChat(sessions[0].id);
+            } else {
+                sessionId = generateId();
+                history = [];
+                clearChatArea();
+            }
+        }
+        renderSidebar();
+    }
+
+    function saveCurrentSession(title) {
+        if (!sessionId || !history.length) return;
+        saveSessionMessages(sessionId, history);
+        upsertSession(sessionId, title || '新对话');
+        renderSidebar();
+    }
+
+    // ===== UI helpers =====
+
+    function clearChatArea() {
+        chatArea.innerHTML = '';
+        const div = document.createElement('div');
+        div.className = 'empty-state';
+        div.id = 'empty-state';
+        div.textContent = '输入你的问题，Agent 会自动查找相关 SOP 并给出建议';
+        chatArea.appendChild(div);
     }
 
     function hideEmptyState() {
-        emptyState.style.display = 'none';
+        const el = document.getElementById('empty-state');
+        if (el) el.style.display = 'none';
     }
 
-    // 创建一个 turn 组，包含 assistant 回答及其工具调用
+    function handleKey(e) {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendOrStop(); }
+    }
+
+    function ask(text) {
+        if (isStreaming) return;
+        userInput.value = text;
+        sendOrStop();
+    }
+
     function createTurnGroup() {
         hideEmptyState();
         const group = document.createElement('div');
@@ -125,7 +299,6 @@
         return group;
     }
 
-    // 创建用户消息气泡
     function addUserMessage(content) {
         hideEmptyState();
         const div = document.createElement('div');
@@ -135,21 +308,19 @@
         chatArea.scrollTop = chatArea.scrollHeight;
     }
 
-    // 创建助手消息气泡（初始不含内容，延迟到有文本时创建）
     function createAssistantBubble(group) {
         const div = document.createElement('div');
         div.className = 'msg assistant';
-        div.style.display = 'none';  // 等待文本到达时显示
+        div.style.display = 'none';
         group.appendChild(div);
         return div;
     }
 
-    // 添加工具调用卡片到 turn 组
     function addToolCard(group, filename, preview, success) {
         const div = document.createElement('div');
         div.className = 'tool-card';
         div.innerHTML = `
-            <div class="tool-card-header">📄 读取 ${filename}</div>
+            <div class="tool-card-header">📄 读取 ${escapeHtml(filename)}</div>
             <div class="tool-card-body${success ? '' : ' error'}">${escapeHtml(preview)}</div>
         `;
         group.appendChild(div);
@@ -157,7 +328,6 @@
         return div;
     }
 
-    // 添加状态指示到 turn 组
     function addStatus(group, text) {
         const div = document.createElement('div');
         div.className = 'status-msg';
@@ -167,11 +337,18 @@
         return div;
     }
 
-    // 添加错误消息
     function addError(group, text) {
         const div = document.createElement('div');
         div.className = 'error-msg';
         div.textContent = '❌ ' + text;
+        group.appendChild(div);
+        chatArea.scrollTop = chatArea.scrollHeight;
+    }
+
+    function addCancelled(group) {
+        const div = document.createElement('div');
+        div.className = 'cancelled-msg';
+        div.textContent = '— 已停止生成 —';
         group.appendChild(div);
         chatArea.scrollTop = chatArea.scrollHeight;
     }
@@ -182,33 +359,92 @@
         return div.innerHTML;
     }
 
-    // 将 markdown 文本渲染为 HTML，使用 marked 库
+    function autolinkSopRefs(html) {
+        return html.replace(
+            /\b(sop-\d{3})\.html\b/g,
+            '<a href="/sop/$1" target="_blank" style="color:#4a90d9">$1.html</a>'
+        );
+    }
+
     function renderMarkdown(text) {
+        let html;
         if (typeof marked !== 'undefined') {
-            return marked.parse(text);
+            html = marked.parse(text);
+        } else {
+            html = escapeHtml(text).replace(/\n/g, '<br>');
         }
-        // 回退：基本的 HTML 转义 + 换行
-        return escapeHtml(text).replace(/\n/g, '<br>');
+        return autolinkSopRefs(html);
+    }
+
+    // 回放历史中的 assistant 消息（非流式，直接渲染）
+    function renderHistoryAssistant(msg) {
+        const group = createTurnGroup();
+        const bubble = createAssistantBubble(group);
+        bubble.style.display = '';
+        bubble.innerHTML = renderMarkdown(msg.content);
+    }
+
+    // ===== Send / Stop =====
+
+    function sendOrStop() {
+        if (isStreaming) {
+            stopStreaming();
+        } else {
+            send();
+        }
+    }
+
+    function setStreamingState(streaming) {
+        isStreaming = streaming;
+        if (streaming) {
+            sendBtn.textContent = '停止';
+            sendBtn.className = 'stop-btn';
+            userInput.disabled = true;
+            examplesEl.querySelectorAll('button').forEach(b => b.disabled = true);
+        } else {
+            sendBtn.textContent = '发送';
+            sendBtn.className = '';
+            userInput.disabled = false;
+            examplesEl.querySelectorAll('button').forEach(b => b.disabled = false);
+        }
+    }
+
+    async function stopStreaming() {
+        // 取消后端
+        if (requestId) {
+            try {
+                await fetch('/v3/chat/cancel', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ request_id: requestId }),
+                });
+            } catch {}
+        }
+        // 中断 fetch
+        if (abortController) {
+            abortController.abort();
+            abortController = null;
+        }
     }
 
     async function send() {
         const message = userInput.value.trim();
         if (!message || isStreaming) return;
 
-        isStreaming = true;
+        setStreamingState(true);
         userInput.value = '';
-        sendBtn.disabled = true;
-        userInput.disabled = true;
+        requestId = null;
 
-        // 添加用户消息
         addUserMessage(message);
 
-        // 创建本轮对话组（包含状态 + 工具调用 + assistant 回答）
         const group = createTurnGroup();
         const statusEl = addStatus(group, '正在分析您的问题...');
         let assistantBubble = null;
         let rawText = '';
         let toolCards = [];
+        let wasCancelled = false;
+
+        abortController = new AbortController();
 
         try {
             const resp = await fetch('/v3/chat', {
@@ -219,6 +455,7 @@
                     session_id: sessionId,
                     history: history,
                 }),
+                signal: abortController.signal,
             });
 
             const reader = resp.body.getReader();
@@ -267,37 +504,44 @@
                             }
 
                             case 'text':
-                                // 第一个 text 事件到达时才创建 assistant 气泡
                                 if (!assistantBubble) {
                                     assistantBubble = createAssistantBubble(group);
                                     assistantBubble.style.display = '';
                                 }
                                 rawText += event.content;
-                                // 流式显示：逐字符追加纯文本（避免 markdown 半截渲染）
                                 assistantBubble.innerHTML = renderMarkdown(rawText);
                                 chatArea.scrollTop = chatArea.scrollHeight;
                                 break;
 
                             case 'error':
-                                addError(group, event.content);
+                                if (event.content.includes('已被用户取消')) {
+                                    wasCancelled = true;
+                                    if (!rawText) addCancelled(group);
+                                } else {
+                                    addError(group, event.content);
+                                }
                                 break;
 
                             case 'done':
                                 if (event.session_id) sessionId = event.session_id;
-                                // 完成后再做一次最终 markdown 渲染
+                                if (event.request_id) requestId = event.request_id;
                                 if (assistantBubble && rawText) {
                                     assistantBubble.innerHTML = renderMarkdown(rawText);
                                 }
-                                // 移除末尾状态指示
                                 statusEl.remove();
-                                // 保存到 history（包含工具调用元数据）
-                                history.push({ role: 'user', content: message });
-                                history.push({
-                                    role: 'assistant',
-                                    content: rawText,
-                                    tool_calls: toolCards.length > 0 ? 'yes' : 'no',
-                                    iterations: group.querySelectorAll('.status-msg').length,
-                                });
+                                if (!wasCancelled) {
+                                    history.push({ role: 'user', content: message });
+                                    if (rawText) {
+                                        history.push({
+                                            role: 'assistant',
+                                            content: rawText,
+                                            _has_tool_calls: toolCards.length > 0,
+                                        });
+                                    }
+                                    // 首条消息的前 20 字作为标题
+                                    const title = history[0]?.content?.slice(0, 20) || message.slice(0, 20);
+                                    saveCurrentSession(title);
+                                }
                                 break;
                         }
                     } catch (e) {
@@ -306,20 +550,37 @@
                 }
             }
         } catch (err) {
-            addError(group, '连接失败: ' + err.message);
+            if (err.name === 'AbortError') {
+                wasCancelled = true;
+                if (!rawText) addCancelled(group);
+            } else {
+                addError(group, '连接失败: ' + err.message);
+            }
         } finally {
-            isStreaming = false;
-            sendBtn.disabled = false;
-            userInput.disabled = false;
+            abortController = null;
+            setStreamingState(false);
             userInput.focus();
             userInput.style.height = 'auto';
         }
     }
 
+    // ===== Textarea auto-grow =====
     userInput.addEventListener('input', () => {
         userInput.style.height = 'auto';
-        userInput.style.height = Math.min(userInput.scrollHeight, 120) + 'px';
+        userInput.style.height = Math.min(userInput.scrollHeight, 160) + 'px';
     });
+
+    // ===== Init =====
+    (function init() {
+        const sessions = loadSessions();
+        if (sessions.length > 0) {
+            // 自动加载最近会话
+            loadChat(sessions[0].id);
+        } else {
+            sessionId = generateId();
+            renderSidebar();
+        }
+    })();
 </script>
 </body>
 </html>

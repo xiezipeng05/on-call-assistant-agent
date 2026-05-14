@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>On-Call 助手</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; background: #f0f2f5; color: #333; min-height: 100vh; }
+        .hero { text-align: center; padding: 60px 20px 40px; }
+        .hero h1 { font-size: 32px; margin-bottom: 8px; }
+        .hero p { color: #888; font-size: 15px; }
+        .cards { max-width: 900px; margin: 0 auto; padding: 0 20px 40px; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+        .card { background: #fff; border-radius: 12px; padding: 24px; text-decoration: none; color: #333; box-shadow: 0 1px 3px rgba(0,0,0,.06); transition: all .2s; display: flex; flex-direction: column; gap: 8px; }
+        .card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,.1); }
+        .card .card-icon { font-size: 28px; }
+        .card .card-title { font-size: 17px; font-weight: 600; }
+        .card .card-desc { font-size: 13px; color: #888; line-height: 1.6; }
+        .card .card-badge { align-self: flex-start; font-size: 11px; padding: 2px 8px; border-radius: 10px; background: #e8f0fe; color: #4a90d9; margin-top: auto; }
+        .stats { max-width: 900px; margin: 0 auto 40px; padding: 0 20px; text-align: center; }
+        .stats span { display: inline-block; margin: 0 16px; font-size: 14px; color: #888; }
+        .stats strong { color: #333; }
+    </style>
+</head>
+<body>
+    {% include '_nav.html' %}
+    <div class="hero">
+        <h1>On-Call 值班助手</h1>
+        <p>快速定位 SOP 文档，智能回答值班问题</p>
+    </div>
+    <div class="stats">
+        <span>📄 <strong>{{ doc_count }}</strong> 份 SOP 文档</span>
+    </div>
+    <div class="cards">
+        <a href="/v1/" class="card">
+            <div class="card-icon">🔍</div>
+            <div class="card-title">关键词搜索</div>
+            <div class="card-desc">基于 jieba 分词 + TF-IDF，精准匹配关键词</div>
+            <div class="card-badge">Phase 1</div>
+        </a>
+        <a href="/v2/" class="card">
+            <div class="card-icon">🧠</div>
+            <div class="card-title">语义搜索</div>
+            <div class="card-desc">BGE 中文嵌入 + FAISS，理解你的意图</div>
+            <div class="card-badge">Phase 2</div>
+        </a>
+        <a href="/v3/" class="card">
+            <div class="card-icon">🤖</div>
+            <div class="card-title">Agent 对话</div>
+            <div class="card-desc">DeepSeek V4 Flash 驱动，自动查找 SOP 给出建议</div>
+            <div class="card-badge">Phase 3</div>
+        </a>
+        <a href="/sop/" class="card">
+            <div class="card-icon">📚</div>
+            <div class="card-title">文档库</div>
+            <div class="card-desc">浏览全部 {{ doc_count }} 份 On-Call SOP 文档</div>
+            <div class="card-badge">SOP</div>
+        </a>
+    </div>
+</body>
+</html>

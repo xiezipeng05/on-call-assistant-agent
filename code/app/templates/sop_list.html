@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>文档库 — On-Call 助手</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; background: #f0f2f5; color: #333; }
+        .container { max-width: 860px; margin: 0 auto; padding: 32px 20px 80px; }
+        h1 { font-size: 22px; margin-bottom: 4px; }
+        .subtitle { color: #888; font-size: 13px; margin-bottom: 24px; }
+        .doc-list { display: flex; flex-direction: column; gap: 8px; }
+        .doc-item { background: #fff; border-radius: 10px; padding: 20px 24px; box-shadow: 0 1px 3px rgba(0,0,0,.05); display: flex; align-items: flex-start; gap: 16px; text-decoration: none; color: #333; transition: all .15s; height: 125px; overflow: hidden; }
+        .doc-item:hover { box-shadow: 0 2px 8px rgba(0,0,0,.08); transform: translateX(4px); }
+        .doc-item .doc-num { font-size: 11px; color: #bbb; font-family: monospace; width: 90px; flex-shrink: 0; overflow: hidden; white-space: nowrap; position: relative; padding-right: 20px; line-height: 1.5; }
+        .doc-item .doc-num::after { content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: 22px; background: linear-gradient(to right, transparent, #fff); pointer-events: none; }
+        .doc-item .doc-info { flex: 1; min-width: 0; }
+        .doc-item .doc-title { font-size: 15px; font-weight: 500; color: #1a0dab; }
+        .doc-item .doc-preview { font-size: 12px; color: #888; margin-top: 6px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.7; }
+        .doc-item .doc-arrow { color: #ccc; font-size: 18px; }
+        .doc-item:hover .doc-arrow { color: #4a90d9; }
+        .pagination { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 14px 0; position: fixed; bottom: 0; left: 0; right: 0; background: #f0f2f5; border-top: 1px solid #e8e8e8; z-index: 10; }
+        .pagination a, .pagination span { padding: 8px 14px; border-radius: 8px; font-size: 14px; text-decoration: none; color: #555; background: #fff; border: 1px solid #e0e0e0; transition: all .15s; }
+        .pagination a:hover { border-color: #4a90d9; color: #4a90d9; }
+        .pagination .current { background: #4a90d9; color: #fff; border-color: #4a90d9; font-weight: 500; }
+        .pagination .disabled { color: #ccc; pointer-events: none; }
+        .empty-state { text-align: center; padding: 80px 0; color: #999; }
+    </style>
+</head>
+<body>
+    {% include '_nav.html' %}
+    <div class="container">
+        <h1>文档库</h1>
+        <p class="subtitle">共 {{ total }} 份 SOP 文档，第 {{ page }} / {{ total_pages }} 页</p>
+
+        <div class="doc-list">
+            {% for doc in docs %}
+            <a href="/sop/{{ doc.id }}" class="doc-item">
+                <span class="doc-num">{{ doc.id }}.html</span>
+                <div class="doc-info">
+                    <div class="doc-title">{{ doc.title }}</div>
+                    <div class="doc-preview">{{ doc.text[:200] }}</div>
+                </div>
+                <span class="doc-arrow">→</span>
+            </a>
+            {% endfor %}
+            {% if not docs %}
+            <div class="empty-state">暂无文档</div>
+            {% endif %}
+        </div>
+
+        {% if total_pages > 1 %}
+        <div class="pagination">
+            {% if page > 1 %}
+            <a href="/sop/?page={{ page - 1 }}">← 上一页</a>
+            {% else %}
+            <span class="disabled">← 上一页</span>
+            {% endif %}
+
+            {% for p in page_range %}
+                {% if p == 0 %}
+                <span class="disabled">…</span>
+                {% elif p == page %}
+                <span class="current">{{ p }}</span>
+                {% else %}
+                <a href="/sop/?page={{ p }}">{{ p }}</a>
+                {% endif %}
+            {% endfor %}
+
+            {% if page < total_pages %}
+            <a href="/sop/?page={{ page + 1 }}">下一页 →</a>
+            {% else %}
+            <span class="disabled">下一页 →</span>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+</body>
+</html>

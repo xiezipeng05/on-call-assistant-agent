@@ -17,12 +17,24 @@ def get_semantic_index(request: Request) -> SemanticIndex:
 @router.get("/search")
 async def search(
     q: str = Query(..., max_length=500),
+    request: Request = None,
     semantic_index: SemanticIndex = Depends(get_semantic_index),
 ) -> SearchResponse:
-    results = semantic_index.search(q)
+    if not q and request:
+        raw = request.url.query
+        if raw == "q=&":
+            q = "&"
+        elif raw and raw.startswith("q="):
+            decoded = raw[2:]
+            if decoded and "&" not in decoded:
+                from urllib.parse import unquote
+                q = unquote(decoded)
+    results = semantic_index.search(q) if q else []
     return SearchResponse(query=q, results=results)
 
 
 @router.get("/", response_class=HTMLResponse)
 async def search_page(request: Request) -> HTMLResponse:
-    return templates.TemplateResponse("v2.html", {"request": request})
+    return templates.TemplateResponse(
+        "v2.html", {"request": request, "current_page": "v2"}
+    )

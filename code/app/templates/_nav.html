@@ -1,0 +1,16 @@
+<style>
+    .navbar { background: #1a1a2e; padding: 0 24px; display: flex; align-items: center; height: 52px; gap: 4px; }
+    .navbar .brand { color: #e0e0e0; font-size: 16px; font-weight: 600; margin-right: 24px; text-decoration: none; display: flex; align-items: center; gap: 8px; }
+    .navbar .brand .icon { font-size: 20px; }
+    .navbar a { color: #aaa; text-decoration: none; padding: 8px 16px; border-radius: 8px; font-size: 14px; transition: all .2s; }
+    .navbar a:hover { color: #fff; background: rgba(255,255,255,.08); }
+    .navbar a.active { color: #fff; background: rgba(255,255,255,.12); font-weight: 500; }
+    body { padding-top: 0 !important; }
+</style>
+<nav class="navbar">
+    <a href="/" class="brand"><span class="icon">🛟</span> On-Call 助手</a>
+    <a href="/v1/" class="{{ 'active' if current_page == 'v1' }}">关键词搜索</a>
+    <a href="/v2/" class="{{ 'active' if current_page == 'v2' }}">语义搜索</a>
+    <a href="/v3/" class="{{ 'active' if current_page == 'v3' }}">Agent 对话</a>
+    <a href="/sop/" class="{{ 'active' if current_page == 'sop' }}">文档库</a>
+</nav>

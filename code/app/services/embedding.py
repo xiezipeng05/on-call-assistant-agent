@@ -7,7 +7,7 @@ from fastembed import TextEmbedding
 logger = logging.getLogger(__name__)
 
 # 中文语义嵌入模型：BAAI/bge-small-zh-v1.5，ONNX 版输出 512 维
-DEFAULT_MODEL = "BAAI/bge-small-zh-v1.5"
+DEFAULT_MODEL = os.getenv("EMBEDDING_MODEL", "BAAI/bge-small-zh-v1.5")
 
 # 国内 HuggingFace 镜像（hf-mirror.com），必须在 import fastembed 前设置
 _HF_MIRROR = os.getenv("HF_ENDPOINT", "https://hf-mirror.com")

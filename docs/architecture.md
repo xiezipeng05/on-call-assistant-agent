@@ -189,7 +189,7 @@ GET /v2/search?q=服务器挂了
         │
         ▼
 ┌──────────────────┐
-│  Embedding 推理   │  FastEmbed → 384-dim
+│  Embedding 推理   │  FastEmbed → 512-dim
 │  (ONNX, CPU)     │  耗时 ~5ms
 └────────┬─────────┘
          ▼
@@ -209,37 +209,45 @@ GET /v2/search?q=服务器挂了
 
 **速度分析**：嵌入推理约 5ms（主要耗时），FAISS 搜索 < 0.1ms，总计 ~5ms。
 
-**语义匹配能力**：`BAAI/bge-small-zh-v1.5` 在 MTEB 中文榜单上排名前 3，能将「服务器挂了」映射到「服务大面积超时」「OOM 崩溃」等相关内容，无需精确关键词匹配。
+**语义匹配能力**：`BAAI/bge-small-zh-v1.5`（512 维）在 MTEB 中文榜单上排名靠前，能将口语化查询映射到相关技术文档。已知局限：口语化表达（如「服务器挂了」）与 SRE 基础设施术语（K8s/Etcd）之间存在天然语义距离，sop-004 排名偏低属于正常现象，大模型（Jina/E5-large）也未能改善。
 
-### Phase 3 — Agent 对话 (`/v3/chat`)
+### Phase 3 — Agent 对话 (`/v3/chat`, `/v3/chat/cancel`)
 
 ```
-POST /v3/chat { "message": "数据库主从延迟超过30秒怎么处理？" }
+POST /v3/chat { "message": "数据库主从延迟超过30秒怎么处理？",
+                 "session_id": "...", "history": [...] }
         │
         ▼
 ┌──────────────────────────────────────────────┐
 │  构建 messages:                               │
-│  [system_prompt, ...history, user_message]    │
+│  [system_prompt, ...sanitized_history,        │
+│   user_message]                               │
 │                                               │
 │  system_prompt 包含:                          │
 │  - 角色定义                                   │
-│  - 文档索引表 (10-100 条)                     │
+│  - 文档索引表 (从 DocumentStore 动态生成)     │
 │  - readFile 工具定义                          │
 │  - 行为准则                                   │
+│                                               │
+│  history 经 _sanitize_history() 过滤          │
+│  仅保留 API 允许字段，防止反序列化报错       │
 └──────────────────────┬───────────────────────┘
                        ▼
 ┌──────────────────────────────────────────────┐
-│  LLM 调用 #1 (带 tool_use)                    │
+│  每轮迭代检查 cancel_event.is_set()          │
+│  若已取消 → yield ERROR "请求已被用户取消"    │
+└──────────────────────┬───────────────────────┘
+                       ▼
+┌──────────────────────────────────────────────┐
+│  LLM 调用 #1 (非流式, 带 tools)              │
 │  → 判断需要读取 sop-002.html                  │
 │  → 返回 tool_call: readFile("sop-002.html")  │
 └──────────────────────┬───────────────────────┘
                        ▼
 ┌──────────────────────────────────────────────┐
 │  ToolExecutor 执行                            │
-│  → 路径校验：必须在 data/ 下                  │
-│  → 防穿越：os.path.realpath 校验              │
-│  → 读取文件                                   │
-│  → 返回 HTML 原文（或纯文本）                 │
+│  → 7 层路径安全校验                          │
+│  → 读取文件，返回内容                         │
 └──────────────────────┬───────────────────────┘
                        ▼
 ┌──────────────────────────────────────────────┐
@@ -249,7 +257,10 @@ POST /v3/chat { "message": "数据库主从延迟超过30秒怎么处理？" }
 └──────────────────────┬───────────────────────┘
                        ▼
               SSE 流式输出到前端
-              (含 tool_call 中间步骤)
+              (含 tool_call/tool_result 中间步骤)
+
+POST /v3/chat/cancel { "request_id": "..." }
+  → 设置对应 cancel_event，Agent 在下轮迭代开始检测到并终止
 ```
 
 **Agent 循环伪代码**：
@@ -290,31 +301,27 @@ async def agent_loop(user_message: str, history: list) -> AsyncGenerator:
 
 ## 五、LLM 配置策略
 
-### 多后端支持
+### DeepSeek V4 Flash
 
-通过环境变量 `LLM_PROVIDER` 切换后端，适配不同成本需求：
+使用 DeepSeek V4 Flash 模型，支持 thinking mode 和 tool calling。通过 OpenAI 兼容 SDK 调用。
 
-| Provider | 模型 | 单次查询成本 | 适用场景 |
-|----------|------|:----------:|---------|
-| **Anthropic** | Claude Haiku 4.5 | ~$0.002 | 生产推荐，工具调用能力强 |
-| **OpenAI** | GPT-4o-mini | ~$0.001 | 备选，生态成熟 |
-| **Ollama** | Qwen3-8B / DeepSeek | **免费** | 本地开发 / 离线 / 零成本 |
+| 模型 | 特点 | 适用场景 |
+|------|------|---------|
+| **deepseek-v4-flash** | 快速推理，工具调用，thinking mode | 生产推荐 |
 
 ```bash
 # .env 配置示例
-LLM_PROVIDER=anthropic          # anthropic | openai | ollama
-ANTHROPIC_API_KEY=sk-ant-...
-OPENAI_API_KEY=sk-...
-OLLAMA_BASE_URL=http://localhost:11434
-OLLAMA_MODEL=qwen3:8b
+DEEPSEEK_API_KEY=sk-...
+DEEPSEEK_BASE_URL=https://api.deepseek.com/v1
+DEEPSEEK_MODEL=deepseek-v4-flash
 ```
 
 ### 成本优化措施
 
-1. **文档索引在 system prompt 中，不在每次 user message 中重复**：利用 prompt caching（Anthropic）或等效机制，system prompt 仅首次计费
-2. **限制对话历史长度**：仅保留最近 10 轮对话
-3. **模型分级**：简单问题用 Haiku / GPT-4o-mini，复杂多文档综合分析可自动升级到更强模型
-4. **readFile 返回纯文本而非完整 HTML**：减少 token 消耗
+1. **文档索引在 system prompt 中**：仅首次构建时包含完整索引列表
+2. **限制对话历史**：最多 5 轮 Agent 推理迭代
+3. **Thinking mode 兼容**：`reasoning_content` 字段在对话历史中往返传递
+4. **取消机制**：`/v3/chat/cancel` 端点可中断进行中的请求，避免浪费 token
 
 ---
 
@@ -385,8 +392,8 @@ def safe_read_file(filename: str) -> str:
 on-call-assistant-agent/
 ├── app/
 │   ├── __init__.py
-│   ├── main.py                # FastAPI 应用入口，路由注册，startup 事件
-│   ├── config.py              # 配置管理（环境变量读取）
+│   ├── main.py                # FastAPI 应用入口，服务初始化，文档加载
+│   ├── config.py              # 配置管理（环境变量读取，HF 镜像设置）
 │   │
 │   ├── models/
 │   │   ├── __init__.py
@@ -394,32 +401,40 @@ on-call-assistant-agent/
 │   │
 │   ├── services/
 │   │   ├── __init__.py
-│   │   ├── parser.py          # HTML 解析器 (lxml)
-│   │   ├── tokenizer.py       # 中文分词器 (jieba)
-│   │   ├── keyword_index.py   # Phase 1: TF-IDF 关键词索引
-│   │   ├── embedding.py       # FastEmbed 嵌入服务封装
-│   │   ├── semantic_index.py  # Phase 2: FAISS 语义索引
-│   │   ├── agent_loop.py      # Phase 3: Agent 循环逻辑
-│   │   ├── llm_client.py      # LLM 多后端客户端
-│   │   ├── tool_executor.py   # readFile 工具执行器（含安全校验）
-│   │   └── document_store.py  # 内存文档存储
+│   │   ├── parser.py          # HTML 解析器 (lxml + BeautifulSoup4)
+│   │   ├── tokenizer.py       # 中文分词器 (jieba, ~150 停用词)
+│   │   ├── document_store.py  # 内存文档存储 (add/get/get_all/count)
+│   │   ├── keyword_index.py   # Phase 1: TF-IDF 关键词索引 (scikit-learn)
+│   │   ├── embedding.py       # FastEmbed 服务 (BAAI/bge-small-zh)
+│   │   ├── semantic_index.py  # Phase 2: FAISS 语义索引 (IndexFlatIP)
+│   │   ├── llm_client.py      # DeepSeek 客户端 (OpenAI SDK, thinking mode)
+│   │   ├── tool_executor.py   # readFile 工具 (7 层安全校验)
+│   │   └── agent_loop.py      # Agent 主循环 (含取消机制, 最大 5 轮)
 │   │
 │   ├── routers/
 │   │   ├── __init__.py
-│   │   ├── v1.py              # /v1/* 路由
-│   │   ├── v2.py              # /v2/* 路由
-│   │   └── v3.py              # /v3/* 路由
+│   │   ├── home.py            # GET / 首页
+│   │   ├── sop.py             # GET /sop/ 文档库, GET /sop/{id} 全文
+│   │   ├── v1.py              # POST /v1/documents, GET /v1/search, GET /v1/
+│   │   ├── v2.py              # GET /v2/search, GET /v2/
+│   │   └── v3.py              # POST /v3/chat, POST /v3/chat/cancel, GET /v3/
 │   │
 │   └── templates/
-│       ├── v1.html            # 关键词搜索页面
-│       ├── v2.html            # 语义搜索页面
-│       └── v3.html            # Agent 对话页面
+│       ├── _nav.html          # 共享导航栏组件 ({% include %})
+│       ├── home.html          # 首页 (模块卡片 + 文档统计)
+│       ├── sop_list.html      # 文档库列表 (分页 5/页, 固定翻页栏)
+│       ├── v1.html            # 关键词搜索 + 文档上传
+│       ├── v2.html            # 语义搜索 + 相关性分数条
+│       └── v3.html            # Agent 对话 (侧边栏, 历史, 取消按钮)
 │
 ├── data/                      # SOP 文档目录（运行时读写）
-├── tests/                     # 测试
+├── tests/                     # 测试 (31 个用例)
 ├── docs/
-│   └── architecture.md        # 本文档
+│   ├── architecture.md        # 本文档
+│   ├── plan.md                # 开发计划
+│   └── 项目概述.md            # 原始需求文档
 ├── requirements.txt
+├── pytest.ini
 ├── .env.example               # 环境变量模板
 └── README.md
 ```
@@ -428,19 +443,52 @@ on-call-assistant-agent/
 
 ```
 main.py
-  ├── routers/v1.py ──────► services/keyword_index.py
-  │                            ├── services/parser.py
-  │                            ├── services/tokenizer.py
-  │                            └── services/document_store.py
+  ├── routers/home.py ─────► services/document_store.py
+  ├── routers/sop.py ──────► services/document_store.py
   │
-  ├── routers/v2.py ──────► services/semantic_index.py
-  │                            ├── services/embedding.py
-  │                            └── services/document_store.py
+  ├── routers/v1.py ───────► services/keyword_index.py
+  │                         ├── services/parser.py
+  │                         ├── services/tokenizer.py
+  │                         ├── services/semantic_index.py
+  │                         └── services/document_store.py
   │
-  └── routers/v3.py ──────► services/agent_loop.py
-                               ├── services/llm_client.py
-                               ├── services/tool_executor.py
-                               └── services/document_store.py
+  ├── routers/v2.py ───────► services/semantic_index.py
+  │                         ├── services/embedding.py
+  │                         └── services/document_store.py
+  │
+  └── routers/v3.py ───────► services/agent_loop.py
+                            ├── services/llm_client.py
+                            ├── services/tool_executor.py
+                            └── services/document_store.py
+```
+
+### v3 前端架构
+
+```
+v3.html
+├── 侧边栏 (.sidebar, 260px)
+│   ├── 新对话按钮 → newChat()
+│   └── 历史会话列表 → localStorage (oncall_sessions)
+│       └── 点击加载 → loadChat(id)
+├── 主区域 (.main)
+│   ├── 标题栏 (.main-header)
+│   ├── 聊天区 (.chat-area, flex: 1, overflow-y)
+│   │   ├── 用户消息 (.msg.user)
+│   │   └── 回合组 (.turn-group)
+│   │       ├── 状态指示 (.status-msg)
+│   │       ├── 工具卡片 (.tool-card) × N
+│   │       └── 助手回复 (.msg.assistant, Markdown 渲染)
+│   ├── 示例问题快选 (.examples)
+│   └── 输入区 (.input-area, flex-shrink: 0)
+│       ├── textarea (自动增高, max 160px)
+│       └── 发送/停止按钮 (流式时变红色停止)
+└── SSE 流: fetch → ReadableStream → event 分发
+    ├── text → 逐字追加, 实时 Markdown 渲染
+    ├── tool_call → 添加工具卡片
+    ├── tool_result → 更新卡片内容
+    ├── status → 更新状态文案
+    ├── error → 红色错误 / "已停止生成"
+    └── done → 保存到 localStorage, 更新侧边栏
 ```
 
 ---
@@ -454,9 +502,9 @@ main.py
 | 启动时加载 100 份文档 | ~2s | 含 HTML 解析 + 分词 + TF-IDF + 嵌入生成 |
 | 单文档摄入 (POST) | ~25ms | 同上四项，增量 |
 | `/v1/search` | < 2ms | TF-IDF 点积 + 排序 |
-| `/v2/search` | ~6ms | 嵌入推理 5ms + FAISS < 0.1ms |
-| `/v3/chat` (2轮 LLM) | 2-6s | 取决于 LLM API 延迟 |
-| `/v3/chat` (本地 Ollama) | 3-15s | 取决于本地 GPU/CPU |
+| `/v2/search` | ~6ms | 嵌入推理 5ms (512-dim) + FAISS < 0.1ms |
+| `/v3/chat` (2轮 LLM) | 2-6s | 取决于 DeepSeek API 延迟 |
+| `/v3/chat/cancel` | < 5ms | 设置 asyncio.Event |
 
 ---
 
@@ -471,10 +519,10 @@ main.py
 | **嵌入模型** | BAAI/bge-small-zh-v1.5 | 中文语义搜索 SOTA，384 维，轻量 |
 | **嵌入推理** | FastEmbed (ONNX) | 免 PyTorch 依赖，量化推理 ~5ms |
 | **向量检索** | FAISS (IndexFlatIP) | Meta 出品，C++ 级性能，100 条无需近似 |
-| **LLM 客户端** | 官方 SDK (anthropic / openai) | 工具调用原生支持，SSE 原生支持 |
-| **模板引擎** | Jinja2 | FastAPI 内置，服务端渲染前端页面 |
-| **前端** | 原生 HTML + 少量 htmx | 无框架，极简，满足 MVP 需求 |
-| **可选本地 LLM** | Ollama + Qwen3-8B | 零成本离线运行 Phase 3 |
+| **LLM 客户端** | OpenAI SDK (DeepSeek 兼容) | 工具调用，thinking mode，SSE 流式 |
+| **模板引擎** | Jinja2 | FastAPI 内置，{% include %} 共享组件 |
+| **前端** | 原生 HTML + JS + marked.js | 零框架，SSE 流式渲染，localStorage 持久化 |
+| **Markdown 渲染** | marked.js (CDN) | 轻量，GFM 支持，v3 对话渲染 |
 
 ---
 

@@ -11,13 +11,25 @@ cp .env.example .env          # 编辑 .env 填入 DEEPSEEK_API_KEY
 uvicorn app.main:app --reload --port 8000
 ```
 
+停止服务：`Ctrl+C`，或在终端执行：
+
+```bash
+# Windows
+taskkill /F /IM python.exe
+
+# macOS / Linux
+pkill -f uvicorn
+```
+
 ## 访问地址
 
 | 页面 | URL |
 |------|-----|
-| Phase 1: 关键词搜索 | http://localhost:8000/v1 |
-| Phase 2: 语义搜索 | http://localhost:8000/v2 |
-| Phase 3: Agent 对话 | http://localhost:8000/v3 |
+| 首页 | http://localhost:8000/ |
+| 文档库 | http://localhost:8000/sop/ |
+| Phase 1: 关键词搜索 | http://localhost:8000/v1/ |
+| Phase 2: 语义搜索 | http://localhost:8000/v2/ |
+| Phase 3: Agent 对话 | http://localhost:8000/v3/ |
 | API 文档 (Swagger) | http://localhost:8000/docs |
 
 ## 环境变量
@@ -29,6 +41,7 @@ uvicorn app.main:app --reload --port 8000
 | `DEEPSEEK_MODEL` | 模型名称 | `deepseek-v4-flash` |
 | `DATA_DIR` | SOP 文档目录 | `../data`（自动解析） |
 | `HF_ENDPOINT` | HuggingFace 镜像 | `https://hf-mirror.com` |
+| `EMBEDDING_MODEL` | 语义嵌入模型 | `BAAI/bge-small-zh-v1.5` |
 | `DEBUG` | 调试模式 | `false` |
 
 ## 运行测试
@@ -48,16 +61,22 @@ code/
 │   ├── main.py              # FastAPI 入口
 │   ├── config.py            # 配置
 │   ├── models/schemas.py    # 数据模型
-│   ├── routers/v1.py v2.py v3.py  # 路由
+│   ├── routers/
+│   │   ├── home.py          # 首页路由
+│   │   ├── sop.py           # 文档库路由（列表 + 全文查看）
+│   │   ├── v1.py            # Phase 1: 关键词搜索 + 文档上传
+│   │   ├── v2.py            # Phase 2: 语义搜索
+│   │   └── v3.py            # Phase 3: Agent 对话 + 取消
 │   ├── services/            # 服务层
 │   │   ├── parser.py        # HTML 解析
 │   │   ├── tokenizer.py     # 中文分词
+│   │   ├── document_store.py# 内存文档存储
 │   │   ├── keyword_index.py # TF-IDF 检索引擎
 │   │   ├── embedding.py     # 嵌入模型
 │   │   ├── semantic_index.py# FAISS 语义索引
 │   │   ├── llm_client.py    # DeepSeek 客户端
-│   │   ├── tool_executor.py # 工具执行器
-│   │   └── agent_loop.py    # Agent 循环
+│   │   ├── tool_executor.py # readFile 工具
+│   │   └── agent_loop.py    # Agent 主循环（含取消机制）
 │   └── templates/           # Jinja2 页面模板
 ├── tests/                   # 测试
 └── requirements.txt

@@ -43,29 +43,40 @@ async def upload_document(
     semantic_index: SemanticIndex | None = Depends(get_semantic_index),
 ) -> DocumentUploadResponse:
     parsed = parser.parse(req.html)
-    store.add(req.id, req.html, parsed.title, parsed.text)
+    title = parsed.title or req.id
+    store.add(req.id, req.html, title, parsed.text)
     keyword_index.index_document(req.id, parsed.text)
 
-    # 持久化：将上传的 HTML 保存到 data/ 目录
     file_path = settings.data_dir / f"{req.id}.html"
     file_path.write_text(req.html, encoding="utf-8")
 
-    # 同步更新语义索引
     if semantic_index is not None:
         semantic_index.index_document(req.id, parsed.text)
 
-    return DocumentUploadResponse(id=req.id, title=parsed.title)
+    return DocumentUploadResponse(id=req.id, title=title)
 
 
 @router.get("/search")
 async def search(
     q: str = Query(..., max_length=500),
+    request: Request = None,
     keyword_index: KeywordIndex = Depends(get_keyword_index),
 ) -> SearchResponse:
-    results = keyword_index.search(q)
+    if not q and request:
+        raw = request.url.query
+        if raw == "q=&":
+            q = "&"
+        elif raw and raw.startswith("q="):
+            decoded = raw[2:]
+            if decoded and "&" not in decoded:
+                from urllib.parse import unquote
+                q = unquote(decoded)
+    results = keyword_index.search(q) if q else []
     return SearchResponse(query=q, results=results)
 
 
 @router.get("/", response_class=HTMLResponse)
 async def search_page(request: Request) -> HTMLResponse:
-    return templates.TemplateResponse("v1.html", {"request": request})
+    return templates.TemplateResponse(
+        "v1.html", {"request": request, "current_page": "v1"}
+    )
